@@ -1,0 +1,13 @@
+[Unit]
+Description=OMP agent status socket broker
+After=graphical-session.target
+ConditionPathExists=@PLUGIN_DIR@/scripts/broker.py
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 "@PLUGIN_DIR@/scripts/broker.py" --socket "@SOCKET_PATH@"
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=default.target
