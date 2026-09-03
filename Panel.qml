@@ -23,7 +23,8 @@ Panel {
   readonly property color foreground: bar ? bar.foreground : Color.foreground
   readonly property color urgent: bar ? bar.urgent : Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
-  readonly property color success: "#50c878"
+  readonly property color barDim: Qt.darker(barForeground, 1.55)
+  readonly property color success: Color.accent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property int visibleStateCount: count("idle") + count("running") + count("attention") + count("completed") > 0
                                            ? (count("idle") > 0 ? 1 : 0) + (count("running") > 0 ? 1 : 0)
@@ -42,11 +43,11 @@ Panel {
     var running = count("running")
     var attention = count("attention")
     var completed = count("completed")
-    if (idle > 0) result.push({ status: "idle", count: idle, icon: "󰚩", color: dim })
-    if (running > 0) result.push({ status: "running", count: running, icon: "󰚩", color: foreground })
+    if (idle > 0) result.push({ status: "idle", count: idle, icon: "󰚩", color: barDim })
+    if (running > 0) result.push({ status: "running", count: running, icon: "󰚩", color: barForeground })
     if (attention > 0) result.push({ status: "attention", count: attention, icon: "", color: urgent })
     if (completed > 0) result.push({ status: "completed", count: completed, icon: "", color: success })
-    if (result.length === 0) result.push({ status: "empty", count: 0, icon: "󰚩", color: dim })
+    if (result.length === 0) result.push({ status: "empty", count: 0, icon: "󰚩", color: barDim })
     return result
   }
 
