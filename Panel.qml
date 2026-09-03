@@ -169,7 +169,7 @@ Panel {
     path: root.socketPath
     connected: root.socketWanted
 
-    onConnectedChanged: {
+    onConnectionStateChanged: {
       if (connected) {
         write(JSON.stringify({ kind: "subscribe", client: root.moduleName }) + "\n")
         flush()
