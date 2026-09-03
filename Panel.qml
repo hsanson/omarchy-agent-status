@@ -152,7 +152,7 @@ Panel {
 
   function focusAgent(agent) {
     if (!agent || !agent.pid) return
-    Quickshell.execDetached([pluginRoot + "/scripts/focus-agent.sh", String(agent.pid)])
+    Quickshell.execDetached([pluginRoot + "/scripts/focus-agent.sh", String(agent.pid), String(agent.name || "")])
     close()
   }
 

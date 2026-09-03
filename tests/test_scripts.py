@@ -56,13 +56,27 @@ class ScriptIntegrationTest(unittest.TestCase):
             self.assertIn("--user daemon-reload", calls)
             self.assertIn("--user enable --now omp-agent-status-broker.service", calls)
 
-    def test_focus_helper_targets_agent_process_window(self) -> None:
+    def test_focus_helper_matches_named_window_on_agent_ancestor(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             fake_bin = temp / "bin"
             fake_bin.mkdir()
             hyprctl_log = temp / "hyprctl.log"
-            client = [{"address": "0xabc", "pid": os.getpid(), "workspace": {"id": 3}}]
+            terminal_pid = os.getppid()
+            clients = [
+                {
+                    "address": "0xwrong",
+                    "pid": terminal_pid,
+                    "title": "π ⠸ Other agent",
+                    "workspace": {"id": 9},
+                },
+                {
+                    "address": "0xabc",
+                    "pid": terminal_pid,
+                    "title": "π ⠸ Target agent",
+                    "workspace": {"id": 3},
+                },
+            ]
             hyprctl = fake_bin / "hyprctl"
             hyprctl.write_text(
                 "#!/bin/bash\n"
@@ -75,14 +89,21 @@ class ScriptIntegrationTest(unittest.TestCase):
             env.update(
                 {
                     "PATH": f"{fake_bin}:{env['PATH']}",
-                    "HYPR_CLIENTS": json.dumps(client),
+                    "HYPR_CLIENTS": json.dumps(clients),
                     "HYPRCTL_LOG": str(hyprctl_log),
                 }
             )
-            subprocess.run([str(FOCUS_HELPER), str(os.getpid())], check=True, env=env)
+            subprocess.run(
+                [str(FOCUS_HELPER), str(os.getpid()), "Target agent"],
+                check=True,
+                env=env,
+            )
 
             calls = hyprctl_log.read_text().splitlines()
-            self.assertEqual(calls, ["dispatch workspace 3", "dispatch focuswindow address:0xabc"])
+            self.assertEqual(
+                calls,
+                ['dispatch hl.dsp.focus({ window = "address:0xabc" })'],
+            )
 
 
 if __name__ == "__main__":
