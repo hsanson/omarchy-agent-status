@@ -134,7 +134,7 @@ Panel {
     if (message.removed) removeAgent(message.removed)
     else if (message.agent) replaceAgent(message.agent)
 
-    if (soundEnabled && message.notify === "attention") playSound("/usr/share/sounds/freedesktop/stereo/message.oga")
+    if (soundEnabled && message.notify === "attention") playSound("/usr/share/sounds/freedesktop/stereo/message-new-instant.oga")
     else if (soundEnabled && message.notify === "complete") playSound("/usr/share/sounds/freedesktop/stereo/complete.oga")
   }
 

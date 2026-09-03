@@ -33,7 +33,7 @@ Click an agent row to focus the Hyprland terminal and workspace containing that 
 
 When enabled, the plugin plays:
 
-- `/usr/share/sounds/freedesktop/stereo/message.oga` when an agent needs attention.
+- `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga` when an agent needs attention.
 - `/usr/share/sounds/freedesktop/stereo/complete.oga` when an agent completes work.
 
 Sound notifications can be enabled or disabled from the expanded panel. The setting is persisted in the Omarchy shell configuration.
