@@ -174,55 +174,55 @@ Panel {
     onTriggered: root.refresh()
   }
 
-  BarIconButton {
+  WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
+    hasVisualContent: true
+    labelVisible: false
     opacity: root.loaded && !root.herdrAvailable ? 0.5 : 1
-    slotSize: Math.max(Style.bar.iconSlot, Style.space(22) * root.visibleStateCount + Style.space(4))
+    fixedWidth: Math.max(Style.bar.iconSlot, Style.space(22) * root.visibleStateCount + Style.space(4))
     tooltipText: root.subtitle()
 
-    iconComponent: Component {
-      Row {
-        anchors.centerIn: parent
-        spacing: Style.space(5)
+    Row {
+      anchors.centerIn: parent
+      scale: button.pressScale
+      spacing: Style.space(5)
 
-        Repeater {
-          model: root.summaryItems()
+      Repeater {
+        model: root.summaryItems()
 
-          Row {
-            required property var modelData
-            spacing: Style.space(2)
+        Row {
+          required property var modelData
+          spacing: Style.space(2)
 
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              text: modelData.icon
-              color: modelData.color
-              font.family: root.fontFamily
-              font.pixelSize: Style.bar.iconFont
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: modelData.icon
+            color: modelData.color
+            font.family: root.fontFamily
+            font.pixelSize: Style.bar.iconFont
 
-              SequentialAnimation on opacity {
-                running: modelData.status === "working"
-                loops: Animation.Infinite
-                NumberAnimation { from: 1.0; to: 0.35; duration: 550; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 0.35; to: 1.0; duration: 550; easing.type: Easing.InOutSine }
-              }
+            SequentialAnimation on opacity {
+              running: modelData.status === "working"
+              loops: Animation.Infinite
+              NumberAnimation { from: 1.0; to: 0.35; duration: 550; easing.type: Easing.InOutSine }
+              NumberAnimation { from: 0.35; to: 1.0; duration: 550; easing.type: Easing.InOutSine }
             }
+          }
 
-            Text {
-              visible: modelData.status !== "empty"
-              anchors.verticalCenter: parent.verticalCenter
-              text: modelData.count
-              color: modelData.color
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              font.weight: Font.DemiBold
-            }
+          Text {
+            visible: modelData.status !== "empty"
+            anchors.verticalCenter: parent.verticalCenter
+            text: modelData.count
+            color: modelData.color
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            font.weight: Font.DemiBold
           }
         }
       }
     }
-
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton) root.toggle()
     }

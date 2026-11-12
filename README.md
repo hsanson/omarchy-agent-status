@@ -6,7 +6,7 @@ The widget reads Herdr's native agent state across every running local session.
 
 ## Features
 
-- Counts Herdr's native `idle`, `working`, `blocked`, `done`, and `unknown` states in the bar.
+- Counts Herdr's native `idle`, `working`, `blocked`, `done`, and `unknown` states in the bar without shrinking icons when several states appear.
 - Lists every agent kind recognized by Herdr, including OMP, Codex, Claude, and Pi.
 - Shows the agent title, native state label, kind, session/workspace/tab/pane location, working directory, and available Herdr metadata tokens.
 - Keeps healthy session results visible when another local session is temporarily unavailable.
