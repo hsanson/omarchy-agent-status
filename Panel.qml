@@ -4,7 +4,9 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
+import "HerdrState.js" as Herdr
 
 Panel {
   id: root
@@ -14,22 +16,20 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  property var coreState: Herdr.empty()
   property var agents: []
-  property bool socketWanted: true
-  readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")
-  readonly property string socketPath: Quickshell.env("OMP_AGENT_STATUS_SOCKET") || (stateHome + "/omarchy-omp.sock")
+  property var machines: []
+  property bool streamWanted: true
+  readonly property bool coreOnline: coreState.ready
+  readonly property var offlineMachines: Herdr.unavailable(machines, coreOnline)
   readonly property string pluginRoot: Quickshell.env("HOME") + "/.config/omarchy/plugins/" + moduleName
   readonly property bool soundEnabled: setting("soundEnabled", true) === true
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color barDim: Qt.darker(barForeground, 1.55)
-  readonly property color success: Color.accent
+  readonly property color success: Commons.Color.accent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property int visibleStateCount: count("idle") + count("running") + count("attention") + count("completed") > 0
-                                           ? (count("idle") > 0 ? 1 : 0) + (count("running") > 0 ? 1 : 0)
-                                             + (count("attention") > 0 ? 1 : 0) + (count("completed") > 0 ? 1 : 0)
-                                           : 1
 
   function count(status) {
     var total = 0
@@ -37,22 +37,18 @@ Panel {
     return total
   }
 
-  function summaryItems() {
-    var result = []
-    var idle = count("idle")
-    var running = count("running")
-    var attention = count("attention")
-    var completed = count("completed")
-    if (idle > 0) result.push({ status: "idle", count: idle, icon: "󰚩", color: barDim })
-    if (running > 0) result.push({ status: "running", count: running, icon: "󰚩", color: barForeground })
-    if (attention > 0) result.push({ status: "attention", count: attention, icon: "", color: urgent })
-    if (completed > 0) result.push({ status: "completed", count: completed, icon: "", color: success })
-    if (result.length === 0) result.push({ status: "empty", count: 0, icon: "󰚩", color: barDim })
-    return result
+  function summaryItem() {
+    if (count("attention")) return { status: "attention", icon: "", color: urgent }
+    if (count("completed")) return { status: "completed", icon: "", color: success }
+    if (count("running")) return { status: "running", icon: "󰚩", color: barForeground }
+    if (count("unknown")) return { status: "unknown", icon: "?", color: barDim }
+    return { status: "idle", icon: "󰚩", color: barDim }
   }
 
+  readonly property var barStatus: summaryItem()
+
   function sortedAgents() {
-    var rank = { attention: 0, running: 1, idle: 2, completed: 3 }
+    var rank = { attention: 0, completed: 1, running: 2, idle: 3, unknown: 4 }
     return agents.slice().sort(function(a, b) {
       var left = rank[a.status] === undefined ? 9 : rank[a.status]
       var right = rank[b.status] === undefined ? 9 : rank[b.status]
@@ -62,11 +58,12 @@ Panel {
   }
 
   function statusLabel(agent) {
-    if (agent.state) return String(agent.state)
-    if (agent.status === "attention") return "Needs attention"
+    if (agent.state === "blocked") return "Needs attention"
+    if (agent.state === "error") return "Error"
     if (agent.status === "running") return "Running"
     if (agent.status === "completed") return "Completed"
-    return "Idle"
+    if (agent.status === "idle") return "Idle"
+    return agent.state
   }
 
   function statusColor(status) {
@@ -76,67 +73,33 @@ Panel {
     return dim
   }
 
-  function compactNumber(value) {
-    var amount = Number(value || 0)
-    if (amount >= 1000000) return (amount / 1000000).toFixed(1) + "M"
-    if (amount >= 1000) return (amount / 1000).toFixed(1) + "k"
-    return String(amount)
+  function updateAgents() {
+    agents = Herdr.visible(coreState, machines)
   }
 
-  function tokenText(agent) {
-    var tokens = agent.tokens || {}
-    var parts = []
-    if (Number(tokens.context || 0) > 0) {
-      var context = compactNumber(tokens.context)
-      if (Number(tokens.contextWindow || 0) > 0) context += "/" + compactNumber(tokens.contextWindow)
-      parts.push("context " + context)
-    }
-    if (Number(tokens.input || 0) > 0) parts.push("in " + compactNumber(tokens.input))
-    if (Number(tokens.output || 0) > 0) parts.push("out " + compactNumber(tokens.output))
-    return parts.join("  ·  ")
-  }
-
-  function replaceAgent(agent) {
-    if (!agent || !agent.id) return
-    var next = []
-    var replaced = false
-    for (var i = 0; i < agents.length; i++) {
-      if (agents[i].id === agent.id) {
-        next.push(agent)
-        replaced = true
-      } else {
-        next.push(agents[i])
-      }
-    }
-    if (!replaced) next.push(agent)
-    agents = next
-  }
-
-  function removeAgent(id) {
-    var next = []
-    for (var i = 0; i < agents.length; i++) if (agents[i].id !== id) next.push(agents[i])
-    agents = next
-  }
-
-  function handleSocketLine(line) {
-    var message
+  function handleEvent(line) {
     try {
-      message = JSON.parse(String(line))
+      var previous = coreState
+      var next = Herdr.step(previous, JSON.parse(String(line)), machines)
+      if (next === previous) return
+      coreState = next
+      if (next.terminals !== previous.terminals) updateAgents()
+      if (soundEnabled && next.notify === "attention") playSound("/usr/share/sounds/freedesktop/stereo/message-new-instant.oga")
+      else if (soundEnabled && next.notify === "completed") playSound("/usr/share/sounds/freedesktop/stereo/complete.oga")
     } catch (error) {
-      console.warn("OMP agent status ignored malformed socket data:", error)
-      return
+      console.warn("Herdr agent status ignored malformed event:", error)
     }
+  }
 
-    if (message.kind === "snapshot") {
-      agents = message.agents instanceof Array ? message.agents : []
-      return
+  function handleMachines(text) {
+    try {
+      var response = JSON.parse(String(text))
+      if (!(response.machines instanceof Array)) return
+      machines = response.machines.filter(function(machine) { return machine && machine.temporary !== true })
+      updateAgents()
+    } catch (error) {
+      console.warn("Herdr agent status ignored malformed machine list:", error)
     }
-    if (message.kind !== "event") return
-    if (message.removed) removeAgent(message.removed)
-    else if (message.agent) replaceAgent(message.agent)
-
-    if (soundEnabled && message.notify === "attention") playSound("/usr/share/sounds/freedesktop/stereo/message-new-instant.oga")
-    else if (soundEnabled && message.notify === "complete") playSound("/usr/share/sounds/freedesktop/stereo/complete.oga")
   }
 
   function playSound(path) {
@@ -152,41 +115,31 @@ Panel {
   }
 
   function focusAgent(agent) {
-    if (!agent || !agent.pid) return
-    Quickshell.execDetached([pluginRoot + "/scripts/focus-agent.sh", String(agent.pid), String(agent.name || "")])
+    if (!agent || !agent.id) return
+    Quickshell.execDetached([pluginRoot + "/scripts/jump-agent.sh", String(agent.id)])
     close()
   }
 
   onOpenedChanged: if (opened) Qt.callLater(function() { keyCatcher.forceActiveFocus() })
 
   Process {
-    id: bootstrapProcess
-    command: ["bash", root.pluginRoot + "/scripts/install-omp.sh", "--quiet"]
+    command: ["bash", root.pluginRoot + "/scripts/migrate-omp.sh", "--quiet"]
     running: true
   }
 
-  Socket {
-    id: eventSocket
-    path: root.socketPath
-    connected: root.socketWanted
-
-    onConnectionStateChanged: {
-      if (connected) {
-        write(JSON.stringify({ kind: "subscribe", client: root.moduleName }) + "\n")
-        flush()
-      } else if (root.socketWanted) {
-        root.socketWanted = false
-        reconnectTimer.restart()
-      }
-    }
-    onError: function(_error) {
-      root.socketWanted = false
-      reconnectTimer.restart()
-    }
-
-    parser: SplitParser {
+  Process {
+    id: eventProcess
+    command: ["hc", "events", "--json"]
+    running: root.streamWanted
+    stdout: SplitParser {
       splitMarker: "\n"
-      onRead: function(line) { root.handleSocketLine(line) }
+      onRead: function(line) { root.handleEvent(line) }
+    }
+    onExited: {
+      root.coreState = Herdr.empty()
+      root.updateAgents()
+      root.streamWanted = false
+      reconnectTimer.restart()
     }
   }
 
@@ -194,54 +147,46 @@ Panel {
     id: reconnectTimer
     interval: 1000
     repeat: false
-    onTriggered: root.socketWanted = true
+    onTriggered: root.streamWanted = true
   }
 
+  Process {
+    id: machineProcess
+    command: ["hc", "machine", "ls", "--json"]
+    stdout: StdioCollector { id: machineOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.handleMachines(machineOutput.text)
+    }
+  }
+
+  Timer {
+    interval: 15000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: if (!machineProcess.running) machineProcess.running = true
+  }
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    slotSize: Math.max(Style.bar.iconSlot, Style.space(22) * root.visibleStateCount + Style.space(4))
     tooltipText: ""
 
     iconComponent: Component {
-      Row {
-        anchors.centerIn: parent
-        spacing: Style.space(5)
+      Text {
+        id: statusGlyph
+        textFormat: Text.PlainText
+        text: root.barStatus.icon
+        color: root.barStatus.color
+        font.family: root.fontFamily
+        font.pixelSize: Style.bar.iconFont
 
-        Repeater {
-          model: root.summaryItems()
-
-          Row {
-            required property var modelData
-            spacing: Style.space(2)
-
-            Text {
-              id: statusIcon
-              anchors.verticalCenter: parent.verticalCenter
-              text: modelData.icon
-              color: modelData.color
-              font.family: root.fontFamily
-              font.pixelSize: Style.bar.iconFont
-
-              SequentialAnimation on opacity {
-                running: modelData.status === "running"
-                loops: Animation.Infinite
-                NumberAnimation { from: 1.0; to: 0.35; duration: 550; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 0.35; to: 1.0; duration: 550; easing.type: Easing.InOutSine }
-              }
-            }
-
-            Text {
-              visible: modelData.status !== "empty"
-              anchors.verticalCenter: parent.verticalCenter
-              text: modelData.count
-              color: modelData.color
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              font.weight: Font.DemiBold
-            }
-          }
+        SequentialAnimation on opacity {
+          running: root.barStatus.status === "running"
+          loops: Animation.Infinite
+          onRunningChanged: if (!running) statusGlyph.opacity = 1
+          NumberAnimation { from: 1.0; to: 0.35; duration: Style.duration(550); easing.type: Easing.InOutSine }
+          NumberAnimation { from: 0.35; to: 1.0; duration: Style.duration(550); easing.type: Easing.InOutSine }
         }
       }
     }
@@ -299,14 +244,14 @@ Panel {
               spacing: 0
 
               Text {
-                text: "OMP agents"
+                text: "Herdr agents"
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.title
                 font.weight: Font.DemiBold
               }
               Text {
-                text: root.agents.length === 0 ? "No active sessions" : root.agents.length + (root.agents.length === 1 ? " session" : " sessions")
+                text: !root.coreOnline ? "Waiting for herdr-core" : root.agents.length === 0 ? "No reporting agents" : root.agents.length + (root.agents.length === 1 ? " agent" : " agents")
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
@@ -337,14 +282,29 @@ Panel {
           }
 
           Text {
-            visible: root.agents.length === 0
+            visible: root.coreOnline && root.agents.length === 0
             width: parent.width
-            text: "Start OMP in any terminal to see it here."
+            text: "Start an agent that reports status to Herdr to see it here."
+            textFormat: Text.PlainText
             color: root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
+          }
+
+          Repeater {
+            model: root.offlineMachines
+            Text {
+              required property var modelData
+              width: contentColumn.width
+              text: modelData.name + " · " + modelData.state
+              textFormat: Text.PlainText
+              color: root.urgent
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              elide: Text.ElideRight
+            }
           }
 
           Repeater {
@@ -355,7 +315,7 @@ Panel {
               width: contentColumn.width
               implicitHeight: agentContent.implicitHeight + Style.space(20)
               radius: Math.max(Style.space(3), Style.cornerRadius)
-              color: agentMouse.containsMouse ? (root.bar ? Style.hoverFillFor(root.bar.foreground, Color.accent) : Qt.rgba(1, 1, 1, 0.08)) : "transparent"
+              color: agentMouse.containsMouse ? (root.bar ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : Qt.rgba(1, 1, 1, 0.08)) : "transparent"
 
               Column {
                 id: agentContent
@@ -379,14 +339,15 @@ Panel {
                     SequentialAnimation on opacity {
                       running: modelData.status === "running"
                       loops: Animation.Infinite
-                      NumberAnimation { from: 1.0; to: 0.3; duration: 550 }
-                      NumberAnimation { from: 0.3; to: 1.0; duration: 550 }
+                      NumberAnimation { from: 1.0; to: 0.3; duration: Style.duration(550) }
+                      NumberAnimation { from: 0.3; to: 1.0; duration: Style.duration(550) }
                     }
                   }
 
                   Text {
                     Layout.fillWidth: true
                     text: modelData.name || modelData.id
+                    textFormat: Text.PlainText
                     color: root.foreground
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body
@@ -396,6 +357,7 @@ Panel {
 
                   Text {
                     text: root.statusLabel(modelData)
+                    textFormat: Text.PlainText
                     color: root.statusColor(modelData.status)
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
@@ -405,8 +367,9 @@ Panel {
 
                 Text {
                   width: parent.width
-                  visible: String(modelData.prompt || "") !== ""
-                  text: String(modelData.prompt || "")
+                  visible: modelData.detail !== ""
+                  text: modelData.detail
+                  textFormat: Text.PlainText
                   color: root.foreground
                   opacity: 0.86
                   font.family: root.fontFamily
@@ -418,29 +381,8 @@ Panel {
 
                 Text {
                   width: parent.width
-                  visible: String(modelData.tool || "") !== ""
-                  text: "Tool  " + String(modelData.tool || "")
-                        + ((modelData.recentTools instanceof Array && modelData.recentTools.length > 1)
-                           ? "  ·  recent " + modelData.recentTools.slice(1).join(", ") : "")
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  elide: Text.ElideRight
-                }
-
-                Text {
-                  width: parent.width
-                  visible: root.tokenText(modelData) !== ""
-                  text: root.tokenText(modelData)
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  elide: Text.ElideRight
-                }
-
-                Text {
-                  width: parent.width
-                  text: String(modelData.cwd || "")
+                  text: modelData.host + " · " + modelData.id.slice(modelData.id.lastIndexOf("/") + 1) + (modelData.cwd ? " · " + modelData.cwd : "")
+                  textFormat: Text.PlainText
                   color: root.dim
                   opacity: 0.8
                   font.family: root.fontFamily
@@ -459,7 +401,7 @@ Panel {
 
               PanelToolTip {
                 visible: agentMouse.containsMouse
-                text: "Focus this agent's terminal"
+                text: "Open this agent in Herdr"
                 fontFamily: root.fontFamily
               }
             }

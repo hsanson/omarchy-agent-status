@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "id": "com.github.hsanson.omp-agent-status",
-  "name": "OMP Agent Status",
-  "version": "1.0.0",
+  "name": "Herdr Agent Status",
+  "version": "2.0.0",
   "author": "hsanson",
   "license": "MIT",
-  "description": "Live OMP coding-agent state, activity, token usage, and terminal focus controls.",
+  "description": "Live Herdr coding-agent status, notifications, and terminal jump controls.",
   "kinds": ["bar-widget"],
   "activation": "on-demand",
   "entryPoints": {
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "OMP Agent Status",
-    "description": "Shows idle, running, attention, and completed OMP agents and opens their terminal workspace.",
+    "displayName": "Herdr Agent Status",
+    "description": "Shows running, attention, and completed Herdr agents and opens their terminals.",
     "category": "AI",
-    "aliases": ["omp", "agents", "agent-status"],
+    "aliases": ["herdr", "agents", "agent-status"],
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
@@ -27,7 +27,7 @@
         "type": "boolean",
         "label": "Sound notifications",
         "defaultValue": true,
-        "description": "Play a sound when an OMP agent needs attention or completes work."
+        "description": "Play a sound when an agent needs attention or completes work."
       }
     ]
   }

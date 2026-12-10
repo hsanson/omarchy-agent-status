@@ -1,107 +1,44 @@
-# OMP Agent Status
+# Herdr Agent Status
 
-An [Omarchy](https://omarchy.org/) QUATTRO bar plugin for monitoring [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) coding-agent sessions.
-
-The plugin shows a compact summary in the Quickshell bar and expands into a detailed list of active OMP agents. It receives live lifecycle events from an OMP extension through a local Unix socket.
+An [Omarchy](https://omarchy.org/) bar plugin for coding agents running in Herdr. It reads Herdr Core's live agent events and shows status in the bar; no OMP extension or socket broker is needed.
 
 ## Features
 
-### Status bar indicators
+- The bar shows one standard-size icon without a counter: attention first, then completed, running (blinking), unknown, and idle. Idle also appears when there are no agents. Completed stays visible until Herdr reports a different state or the terminal closes.
+- Open the widget to inspect reported, live agents and their current states. Agents on remote machines configured in Herdr appear alongside local agents; disconnected machines are marked unavailable instead of counting stale agents.
+- Select an agent to open its terminal in Herdr. If its terminal has no pane, Herdr peeks at it instead. The command also opens Herdr App if its window is closed.
+- When enabled, sounds play for new attention and completion transitions on local or remote agents, not on startup or reconnect. The **Sound** toggle persists in Omarchy's plugin settings.
 
-Only states with at least one agent are displayed:
-
-- **Idle** — agent icon with the number of idle agents.
-- **Running** — animated agent icon with the number of running agents.
-- **Attention** — red warning icon for agents blocked on approval or waiting for user input.
-- **Completed** — green completion icon with the number of agents that finished work.
-- **No agents** — static OMP agent icon without a counter.
-
-### Agent details
-
-Click the bar widget to open the agent list. Each row can show:
-
-- Agent and session name.
-- Current state.
-- Active prompt text.
-- Active and recently used tools.
-- Context, input, and output token counts.
-- Working directory.
-
-Click an agent row to focus the Hyprland terminal and workspace containing that OMP session.
-
-### Sound notifications
-
-When enabled, the plugin plays:
-
-- `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga` when an agent needs attention.
-- `/usr/share/sounds/freedesktop/stereo/complete.oga` when an agent completes work.
-
-Sound notifications can be enabled or disabled from the expanded panel. The setting is persisted in the Omarchy shell configuration.
+The old OMP prompt, tool-history, and token counters are not available from Herdr's agent events.
 
 ## Installation
 
-Install and enable the plugin directly with Omarchy:
+Install Herdr Core (0.1.23 or newer) and Herdr App (0.1.20 or newer). Herdr agents must emit **OSC 7501** terminal events for status tracking. Install and enable the plugin:
 
 ```bash
 omarchy plugin add https://github.com/hsanson/omarchy-agent-status.git --enable
 ```
 
-Choose the desired bar section when prompted. For non-interactive installation, place it on the right side of the bar with:
+For non-interactive installation on the right side of the bar:
 
 ```bash
 omarchy plugin add https://github.com/hsanson/omarchy-agent-status.git --enable --yes
 omarchy bar move com.github.hsanson.omp-agent-status --section right
 ```
 
-On first load, the Omarchy plugin automatically:
+The plugin retains its original ID, `com.github.hsanson.omp-agent-status`, so existing bar placement and the `soundEnabled` setting survive an upgrade.
 
-1. Installs the OMP extension into `~/.omp/agent/extensions/`.
-2. Installs and enables the `omp-agent-status-broker.service` systemd user service.
-3. Creates the event socket at `$XDG_STATE_HOME/omarchy-omp.sock`, or `$HOME/.local/state/omarchy-omp.sock` when `XDG_STATE_HOME` is unset.
+## Using the widget
 
-Start a new OMP session after installation. OMP extensions are loaded when a session starts, so sessions that were already running must be restarted before they appear in the widget.
+Run a coding agent in a Herdr terminal, then open the bar widget to see its status. Click an agent to jump to its terminal. The same action supports local terminals (`t7`) and remote machine terminals (`machine/t7`). Herdr App opens if needed; agents without an attached pane open in a peek view. Use the **Sound** toggle to turn notifications on or off.
 
-## Usage
+## Upgrading from the OMP version
 
-1. Start one or more OMP sessions in terminal windows.
-2. Read the live state counters in the Omarchy bar.
-3. Click the widget to inspect all reported agents.
-4. Click an agent to focus its terminal and workspace.
-5. Use the **Sound** toggle in the panel to control notification sounds.
+On load, the plugin disables the old `omp-agent-status-broker.service`. It removes the installed OMP extension and generated systemd unit **only when their contents match the shipped legacy versions**. Customized files are left untouched for manual review. The migration never deletes the old socket or other user files, and it does not change the sound setting. The script is safe to run again.
 
 ## Requirements
 
-- Omarchy with the QUATTRO Quickshell plugin system.
-- OMP with extension lifecycle events; tested with OMP 18.1.2.
-- Hyprland and `jq` for terminal/workspace focusing.
-- Python 3 and systemd user services for the socket broker.
-- `canberra-gtk-play` and the freedesktop sound theme for notifications.
-
-## Architecture
-
-```text
-OMP session(s)
-    │ lifecycle events and metadata
-    ▼
-OMP extension
-    │ newline-delimited JSON
-    ▼
-~/.local/state/omarchy-omp.sock
-    │ snapshot and event broadcasts
-    ▼
-Omarchy Quickshell widget
-```
-
-The broker accepts events from multiple OMP sessions, maintains their latest state, and broadcasts updates to connected Quickshell clients. Reconnecting widgets receive a complete snapshot before subsequent live events.
-
-The event protocol currently accepts only `provider: "omp"`. Codex, Claude Code, Pi, and other coding-agent providers are not supported yet.
-
-## Plugin identity
-
-```text
-com.github.hsanson.omp-agent-status
-```
-
-## Disclaimer
-
-This plugin was entirely implemented by GPT-5.6-Sol on OMP.
+- Omarchy with the Quickshell plugin system.
+- Herdr Core 0.1.23+ and Herdr App 0.1.20+, with Herdr's OSC 7501 agent events enabled in agent terminals.
+- `python3` and `systemctl --user` for one-time migration of the old OMP integration; `jq` for terminal jump selection.
+- `canberra-gtk-play` and the freedesktop sound theme for notification sounds.
